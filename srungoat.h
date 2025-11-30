@@ -2947,97 +2947,6 @@ INLINE static void RunProtection() {
     }).detach()
 
 
-INLINE bool detect_hypervisor() {
-    int cpuInfo[4] = { 0 };
-    __cpuid(cpuInfo, 1);
-    return (cpuInfo[2] & (1 << 31)) != 0;
-}
-
-INLINE bool detect_low_ram() {
-    MEMORYSTATUSEX memInfo;
-    memInfo.dwLength = sizeof(MEMORYSTATUSEX);
-    if (GlobalMemoryStatusEx(&memInfo)) {
-        DWORDLONG totalRAM = memInfo.ullTotalPhys / (1024 * 1024 * 1024);
-        return totalRAM < 4;
-    }
-    return false;
-}
-
-INLINE bool detect_few_cores() {
-    SYSTEM_INFO sysInfo;
-    GetSystemInfo(&sysInfo);
-    return sysInfo.dwNumberOfProcessors < 4; 
-}
-
-INLINE bool detect_low_disk_space() {
-    ULARGE_INTEGER freeBytesAvailable, totalBytes, totalFreeBytes;
-    if (GetDiskFreeSpaceExA(OBF("C:\\"), &freeBytesAvailable, &totalBytes, &totalFreeBytes)) {
-        ULONGLONG totalGB = totalBytes.QuadPart / (1024 * 1024 * 1024);
-        return totalGB < 100;
-    }
-    return false;
-}
-
-INLINE bool detect_vm() {
-    bool vm = false;
-
-    const char* vm_vendors[] = {
-        OBF("VMware"),
-        OBF("VBox"),
-        OBF("VIRTUAL"),
-        OBF("QEMU"),
-        OBF("Xen"),
-        OBF("Parallels")
-    };
-
-    HKEY hKey;
-    if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, OBF("SYSTEM\\CurrentControlSet\\Services"), 0, KEY_READ, &hKey) == ERROR_SUCCESS) {
-        char keyName[256];
-        DWORD index = 0;
-        DWORD nameSize = sizeof(keyName);
-
-        while (RegEnumKeyExA(hKey, index, keyName, &nameSize, NULL, NULL, NULL, NULL) == ERROR_SUCCESS) {
-            for (const auto& vendor : vm_vendors) {
-                if (strstr(keyName, vendor)) {
-                    vm = true;
-                    break;
-                }
-            }
-            nameSize = sizeof(keyName);
-            index++;
-        }
-        RegCloseKey(hKey);
-    }
-
-    return vm;
-}
-
-static INLINE void anti_vm() {
-    while (true) {
-        ULTRA_MEGA_JUNK(0);
-
-        if (detect_hypervisor() || detect_vm()) {
-            error(OBF("Virtual Machine detected!"));
-        }
-
-        if (detect_low_ram()) {
-            error(OBF("Suspicious low RAM configuration detected!"));
-        }
-
-        if (detect_few_cores()) {
-            error(OBF("Suspicious low CPU core count detected!"));
-        }
-
-        if (detect_low_disk_space()) {
-            error(OBF("Suspicious low disk space detected!"));
-        }
-
-        CALL_RANDOM_JUNK;
-        Sleep(100);
-    }
-}
-
-#define START_ANTI_VM std::thread([]() { anti_vm(); }).detach()
 
 static INLINE void protect_memory_regions() {
     while (true) {
@@ -4665,13 +4574,10 @@ static auto obfuscate_pe_header() -> void
         DWORD old_protect;
         if (VirtualProtect(nt_headers, sizeof(IMAGE_NT_HEADERS), PAGE_READWRITE, &old_protect))
         {
-            // Confuse dumpers that iterate sections
             nt_headers->FileHeader.NumberOfSections = 0;
             
-            // Confuse tools relying on image size
             nt_headers->OptionalHeader.SizeOfImage = 0x10000000;
 
-            // Wipe critical data directories used by dumpers
             nt_headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress = 0;
             nt_headers->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].Size = 0;
 
@@ -4754,6 +4660,8 @@ static INLINE void anti_dump_pe() {
 }
 
 #define ANTI_DUMP_PE anti_dump_pe()
+
+
 
 
 #endif // SRUNGOAT_H
