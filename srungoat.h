@@ -931,7 +931,51 @@ namespace obffu
 
 #endif
 
+namespace obffu
+{
+    template<int32_t value, char key1, char key2>
+    class obf_int
+    {
+    public:
+        __forceinline constexpr obf_int() : _encrypted(value ^ ((key1 << 8) | key2) ^ 0xDEADBEEF) {}
+        __forceinline int32_t get() const { return _encrypted ^ ((key1 << 8) | key2) ^ 0xDEADBEEF; }
+        __forceinline operator int32_t() const { return get(); }
+    private:
+        int32_t _encrypted;
+    };
 
+    template<char key1, char key2>
+    class obf_float
+    {
+    public:
+        __forceinline constexpr obf_float(float val) : _encrypted(encrypt_float(val)) {}
+        __forceinline float get() const { return decrypt_float(_encrypted); }
+        __forceinline operator float() const { return get(); }
+    private:
+        __forceinline static constexpr uint32_t encrypt_float(float val)
+        {
+            union { float f; uint32_t u; } conv = { val };
+            return conv.u ^ ((key1 << 24) | (key2 << 16) | (key1 << 8) | key2) ^ 0xCAFEBABE;
+        }
+        __forceinline static float decrypt_float(uint32_t enc)
+        {
+            union { float f; uint32_t u; } conv;
+            conv.u = enc ^ ((key1 << 24) | (key2 << 16) | (key1 << 8) | key2) ^ 0xCAFEBABE;
+            return conv.f;
+        }
+        uint32_t _encrypted;
+    };
+}
+
+#define OBF_INT(val) []() -> int32_t { \
+    constexpr static obffu::obf_int<val, (__TIME__[4] ^ 0x1F) + (__LINE__ % 127), (__TIME__[7] << 1) ^ (__COUNTER__ % 89)> _obf; \
+    return _obf.get(); \
+}()
+
+#define OBF_FLOAT(val) []() -> float { \
+    constexpr static obffu::obf_float<(__TIME__[4] | 0x33) + (__LINE__ % 63), (__TIME__[7] ^ 0x2A) * (__COUNTER__ % 37)> _obf(val); \
+    return _obf.get(); \
+}()
 
 constexpr char convert_accent(char c) {
     switch (static_cast<unsigned char>(c)) {
