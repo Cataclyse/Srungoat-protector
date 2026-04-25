@@ -1,0 +1,15 @@
+# Visual Studio
+.vs/
+*.ipch
+*.pdb
+*.obj
+*.iobj
+*.ipdb
+*.exe
+*.recipe
+*.tlog
+*.log
+*.idb
+
+# Test build artifacts
+test/
